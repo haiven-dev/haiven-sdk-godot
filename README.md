@@ -1,5 +1,120 @@
 # Godot spike — GDScript and .NET bindings
 
+## Install
+
+### GDScript
+
+Download `haiven-godot-addon-0.1.0-preview.1.zip` from the
+[Godot SDK release](https://github.com/haiven-dev/haiven-sdk-godot/releases/tag/v0.1.0-preview.1).
+Extract `addons/haiven` into your project's root and open the project in
+Godot to import it. The release includes `SHA256SUMS`.
+
+To install from source, clone the same tag and copy its `addons/haiven`
+directory into your project.
+
+```sh
+git clone --depth 1 --branch v0.1.0-preview.1 https://github.com/haiven-dev/haiven-sdk-godot.git
+```
+
+### Godot .NET
+
+In Godot 4.5.1 .NET with a .NET 8 project, download
+`haiven-godot-dotnet-portable.tar.gz` from that release. Extract
+`Haiven.Godot.dll` and `Haiven.Sdk.Core.dll` into `lib/haiven/` and add the
+references to your `.csproj`.
+
+```xml
+<ItemGroup>
+  <Reference Include="Haiven.Godot" HintPath="lib/haiven/Haiven.Godot.dll" />
+  <Reference Include="Haiven.Sdk.Core" HintPath="lib/haiven/Haiven.Sdk.Core.dll" />
+</ItemGroup>
+```
+
+Build with `dotnet build`. The DLL archive checksum is in
+`SHA256SUMS.binaries`.
+
+To build the .NET assemblies from source, clone both SDKs side by side and
+build the Godot project.
+
+```sh
+git clone --depth 1 --branch v0.1.0-preview.1 https://github.com/haiven-dev/haiven-sdk-godot.git
+git clone --depth 1 --branch v0.1.0-preview.1 https://github.com/haiven-dev/haiven-sdk-dotnet.git
+dotnet build ./haiven-sdk-godot/Haiven.Godot.csproj
+```
+
+## Quickstart
+
+Install the GDScript addon as shown under [Install](#install) and open the
+project once in Godot 4.5.1, so it registers the addon's classes. Then attach
+this script to a node in your main scene.
+
+The URLs are production's. Ask the Haiven app owner for your app id, public
+integration id and a channel id, and register the redirect URI on the
+integration exactly.
+
+```gdscript
+extends Node
+
+var tokens := HaivenTokenStore.new()
+var chat := HaivenChat.new()
+var handoff: HaivenHandoff
+var session: HaivenSession
+
+func _ready() -> void:
+	chat.outgoing_changed.connect(func(message): print("chat send: ", message.state))
+	# Sign in: open Haiven's sign-in page in the browser.
+	handoff = HaivenHandoff.new({
+		"entry_url": "https://haiven.gg/connect/game",
+		"exchange_url": "https://haiven.gg/v0/auth/handoff/exchange",
+		"integration_id": "your-public-integration-id",
+		"redirect_url": "your-game://haiven/callback",
+	}, tokens)
+	add_child(handoff)
+	handoff.completed.connect(_on_signed_in)
+	if not handoff.resume().ok: # resume() emits completed for a saved credential
+		handoff.begin_login()
+
+# Your platform integration delivers the redirect, unparsed, here.
+func on_callback(callback_url: String) -> void:
+	var result := await handoff.complete(callback_url)
+	if not result.ok:
+		push_warning("Haiven sign-in failed: %s" % result.error)
+
+func _on_signed_in(_credential: Dictionary) -> void:
+	# One REST call.
+	var transport := HaivenHttpTransport.new("https://haiven.gg/v0", "your-app-id", tokens.read)
+	add_child(transport)
+	var api := HaivenRestApi.new(transport.request, transport.url)
+	var tags: Variant = await api.get_apps_tags()
+	if tags is HaivenRestError:
+		push_warning("Haiven REST failed: %s" % tags.code)
+
+	# One realtime message: queued until the session has authenticated.
+	var socket := WebSocketPeer.new()
+	socket.connect_to_url("wss://haiven.gg/v0/ws")
+	session = HaivenSession.new(socket, tokens)
+	chat.attach(session)
+	chat.send("your-channel-id", "gg")
+
+func _process(_delta: float) -> void:
+	if session != null:
+		session.poll() # WebSocketPeer moves only when polled
+```
+
+- The addon has no redirect receiver. Register the custom scheme with your
+  platform and pass the complete callback URL to `on_callback` without parsing
+  or rebuilding it.
+- `HaivenTokenStore` keeps the token in memory only. To keep players signed in,
+  extend it and save the credential in the platform's secure storage.
+- `authenticated` is the ready signal; an open socket is not. The server closes
+  a socket that has not authenticated within five seconds, so call `poll()`
+  every frame from the start.
+- There is no refresh token. After a REST `401` or a WebSocket `auth.expired`,
+  call `restart_login` and sign in again.
+
+The [Godot guide](https://docs.haiven.gg/engines/godot) covers saving the
+credential, reconnecting, and recovering an expired token.
+
 ## The question
 
 **Does the outbound envelope's discriminant survive the crossing into GDScript,
@@ -253,12 +368,10 @@ Each release carries:
 - `SHA256SUMS`: the SHA-256 digest of every asset, in `sha256sum` format. Check
   a download with `sha256sum -c SHA256SUMS`.
 
-The release notes list each asset with its digest and name the source commit
-it was built from. Releases do not attach prebuilt .NET assemblies or a macOS
-player. The C# flavour builds from `Haiven.Godot.csproj` beside a
-haiven-sdk-dotnet checkout (see The .NET flavour above). Earlier releases on
-that page, such as `v0.1.0-preview.1`, predate the pipeline and carry other
-assets, including a prebuilt .NET zip.
+The release notes list the packaged addon and players with their digests and
+source commit. Releases with supplemental binaries include
+`SHA256SUMS.binaries`. See [Godot .NET](#godot-net) above for the .NET
+archive and source build.
 
 Versions follow [Semantic Versioning](https://semver.org/). A release is
 tagged `v<version>`, and in the released addon `version` in
@@ -280,6 +393,17 @@ welcome as pull requests here too; see [CONTRIBUTING.md](CONTRIBUTING.md).
 Haiven's maintainers carry each accepted change into Haiven's source, so later
 updates keep it.
 
+## License
+
+Haiven's source in this repository is licensed under the Apache License,
+Version 2.0 (SPDX `Apache-2.0`). The terms are in [LICENSE](LICENSE). The
+addon carries the same text at `addons/haiven/LICENSE`, so a copy of
+`addons/haiven` in a game keeps it, and the addon release ZIP includes it.
+Contributions are accepted under that license, as
+[CONTRIBUTING.md](CONTRIBUTING.md) says.
+
+Godot Engine is not part of this repository; it has its own MIT license.
+
 <!-- features:start (generated by codegen/features.py; do not edit) -->
 
 ### Feature coverage
@@ -293,6 +417,7 @@ updates keep it.
 | REST | ○ |
 | Game login handoff | ○ |
 | P2P sessions | ○ |
+| Credential lifecycle | ~ |
 | API surface | ✅ |
 | Product | ~ |
 | Developer experience | ~ |
