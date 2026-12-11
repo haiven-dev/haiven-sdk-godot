@@ -5,6 +5,7 @@
 extends SceneTree
 
 const RestApi := preload("res://addons/haiven/haiven_rest_api.gd")
+const RestError := preload("res://addons/haiven/haiven_rest_error.gd")
 
 var failures: Array[String] = []
 var checks := 0
@@ -76,6 +77,29 @@ func _run() -> void:
 		sso == "https://api.example.test/auth/sso/google?code_challenge=challenge&code_challenge_method=S256")
 	check("the callback is a URL too",
 		api.get_auth_callback_url("code", "st ate") == "https://api.example.test/auth/callback?code=code&state=st%20ate")
+
+	var wire_credential := {"gameId": 100427, "credentialId": "connected", "revokedAt": null}
+	_response = {"items": [wire_credential]}
+	var credentials: Variant = await api.get_users_me_game_credentials()
+	check("credential responses omit the game ID and preserve null fields",
+		credentials == {"items": [{"credentialId": "connected", "revokedAt": null}]})
+	check("the projection leaves the transport's credential unchanged", wire_credential.has("gameId"))
+
+	var wire_item := {"gameId": 100427, "ref": "sword", "source": "game", "futureField": true}
+	_response = {"items": [wire_item, {"ref": "frame"}], "revision": "abc"}
+	var inventory: Variant = await api.get_users_me_inventory()
+	check("inventory omits the game ID and preserves all other fields",
+		inventory == {"items": [{"ref": "sword", "source": "game", "futureField": true}, {"ref": "frame"}],
+			"revision": "abc"})
+	check("the projection leaves the transport's inventory unchanged", wire_item.has("gameId"))
+
+	_response = {}
+	check("an absent items array stays absent", await api.get_users_me_inventory() == {})
+	_response = null
+	check("an empty success stays null", await api.get_users_me_game_credentials() == null)
+	var transport_error := RestError.new(403, "forbidden", "Forbidden", false)
+	_response = transport_error
+	check("a transport error is returned unchanged", is_same(await api.get_users_me_inventory(), transport_error))
 
 	_report()
 

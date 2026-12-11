@@ -37,6 +37,13 @@ func _read_token() -> String:
 	return _token
 
 
+func _installed_plugin_version() -> String:
+	var manifest := ConfigFile.new()
+	if manifest.load("res://addons/haiven/plugin.cfg") != OK:
+		return ""
+	return str(manifest.get_value("plugin", "version", ""))
+
+
 func _run() -> void:
 	var base_url := OS.get_environment("HAIVEN_HTTP_FIXTURE_BASE_URL")
 	check("the harness supplies its loopback origin", not base_url.is_empty())
@@ -60,7 +67,7 @@ func _run() -> void:
 	check("query values survive", echo.get("query", {}).get("tag", []) == ["one"])
 	var headers: Dictionary = echo.get("headers", {})
 	check("JSON is accepted", headers.get("accept") == "application/json")
-	check("the SDK version header is sent", headers.get("x-haiven-sdk") == "godot/0.1.0-preview.1")  # x-release-please-version
+	check("the SDK version header is sent", headers.get("x-haiven-sdk") == "godot/" + _installed_plugin_version())
 	check("the bearer is sent", headers.get("authorization") == "Bearer token-one")
 	check("the app id is sent", headers.get("x-haiven-app-id") == "app-one")
 	check("bodyless calls omit Content-Type", not headers.has("content-type"))

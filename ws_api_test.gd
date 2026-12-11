@@ -43,7 +43,7 @@ func _run() -> void:
 	check("ping goes out as ping without a payload", _sent[-1].get("type") == "ping" and not _sent[-1].has("payload"))
 	check("and expects pong", WsApi.REQUESTS["ping"]["reply_type"] == WsApi.PONG)
 	check("the OAuth link event names its contract",
-		WsApi.EVENT_PAYLOADS.get("account.identity.linked") == "AccountIdentityLinkedV0")
+		WsApi.EVENT_PAYLOADS.get("account.identity.linked") == "V0.AccountIdentityLinked")
 
 	var linked: Array = []
 	var on_linked := func(payload: Variant, _frame: Dictionary) -> void: linked.append(payload)

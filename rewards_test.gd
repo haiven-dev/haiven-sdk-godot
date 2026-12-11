@@ -84,21 +84,33 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var transport := FakeTransport.new()
-	var api := RestApi.new(transport.request)
+	var api := RestApi.new(transport.request, Callable(), "100427-k3f9x2m7q4wd")
 	var rewards := Rewards.new(api, "game-1", next_id)
 	var claimed: Array[RefCounted] = []
 	rewards.claimed.connect(func(outcome: RefCounted) -> void: claimed.append(outcome))
 
 	transport.next({"access": true, "basis": "free", "permanent": true, "refundHold": false})
-	var access: Variant = await PlayerAccess.game(api, 42)
+	var access: Variant = await PlayerAccess.game(api)
 	check("game access delegates to the generated route",
-		access.get("access") == true and transport.sent[-1]["path"] == "/games/42/access")
+		access.get("access") == true and transport.sent[-1]["path"] == "/games/100427/access")
 	transport.next(null)
-	check("a successful no-body game access reply remains null", await PlayerAccess.game(api, 42) == null)
+	check("a successful no-body game access reply remains null", await PlayerAccess.game(api) == null)
 	var open_access_error := RestError.new(503, {"code": "auth_backend_changed"})
 	transport.next(open_access_error)
 	check("game access preserves an open REST error unchanged",
-		await PlayerAccess.game(api, 42) == open_access_error and open_access_error.code == "auth_backend_changed")
+		await PlayerAccess.game(api) == open_access_error and open_access_error.code == "auth_backend_changed")
+	var access_sent: int = transport.sent.size()
+	for environment_id: String in [
+		"",
+		"boss-room",
+		"100427-K3F9X2M7Q4WD",
+		"012345-k3f9x2m7q4wd",
+		"100427-k3f9x2m7q4w",
+		"100427-k3f9x2m7q4wd\n",
+	]:
+		var refused: Variant = await PlayerAccess.game(RestApi.new(transport.request, Callable(), environment_id))
+		check("a game route refuses the environment id \"%s\" before sending" % environment_id,
+			refused is RestError and refused.status_code == 0 and transport.sent.size() == access_sent)
 	var statuses := {
 		"eligible": false,
 		"statuses": [

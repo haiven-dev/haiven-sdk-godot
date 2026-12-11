@@ -3,11 +3,14 @@
 # that leaves sends unconfirmed, the resend under the same id on the next
 # session, typing with isTyping true, and the chat.channel.active mark that
 # attach writes once and a later socket gets only when marked again. The same
-# cases as the C++ and .NET Haiven SDKs' chat tests.
+# cases as the C++ and .NET Haiven SDKs' chat tests. The session chat filter
+# (HaivenSessionChatChannelFilter) is covered at the end, with the same cases as
+# the .NET SessionChatChannelFilter's.
 extends SceneTree
 
 const Session := preload("res://addons/haiven/haiven_session.gd")
 const Chat := preload("res://addons/haiven/haiven_chat.gd")
+const SessionChat := preload("res://addons/haiven/haiven_session_chat.gd")
 
 
 class FakeSocket:
@@ -87,6 +90,60 @@ func reply(socket: FakeSocket, session: RefCounted, send: Dictionary, moderation
 	session.poll()
 
 
+func run_session_chat() -> void:
+	var chat: RefCounted = Chat.new(next_id)
+	var everything: Array[Dictionary] = []
+	chat.message_received.connect(func(message: Dictionary) -> void: everything.append(message))
+	var socket := FakeSocket.new()
+	var session := open(socket)
+	chat.attach(session)
+	var session_chat: RefCounted = SessionChat.new(chat, {"sessionId": "s-1", "chatChannelId": "session-chat"})
+	var messages: Array[Dictionary] = []
+	var updates: Array[Dictionary] = []
+	var deletes: Array[Dictionary] = []
+	var typing_events: Array[Dictionary] = []
+	session_chat.message_received.connect(func(message: Dictionary) -> void: messages.append(message))
+	session_chat.message_updated.connect(func(message: Dictionary) -> void: updates.append(message))
+	session_chat.message_deleted.connect(func(message: Dictionary) -> void: deletes.append(message))
+	session_chat.typing.connect(func(payload: Dictionary) -> void: typing_events.append(payload))
+	check("session chat takes its channel from the create or join reply",
+		session_chat.channel_id() == "session-chat")
+	check("session chat marks its channel open", active_channels(socket) == ["session-chat"])
+
+	for channel in ["other", "session-chat"]:
+		socket.deliver({"type": "chat.message", "payload": {"id": "m-" + channel, "channelId": channel, "content": channel}})
+		socket.deliver({"type": "chat.message.updated", "payload": {"id": "m-" + channel, "channelId": channel}})
+		socket.deliver({"type": "chat.message.deleted", "payload": {"id": "m-" + channel, "channelId": channel}})
+		socket.deliver({"type": "chat.typing", "payload": {"channelId": channel, "userId": "u-" + channel, "isTyping": true}})
+	session.poll()
+	check("session chat hands the game only events from its admission channel",
+		messages.size() == 1 and messages[0]["content"] == "session-chat"
+		and updates.size() == 1 and updates[0]["id"] == "m-session-chat"
+		and deletes.size() == 1 and deletes[0]["id"] == "m-session-chat"
+		and typing_events.size() == 1 and typing_events[0]["userId"] == "u-session-chat")
+	check("the chat's own signals still hear every channel", everything.size() == 2)
+
+	var sent: RefCounted = session_chat.send("hello session", "m-session-chat")
+	var sent_frame: Dictionary = socket.sends()[-1]
+	check("session chat sends on its admission channel",
+		sent.channel_id == "session-chat" and sent_frame["payload"]["channelId"] == "session-chat"
+		and sent_frame["payload"]["parentMessageId"] == "m-session-chat")
+	session_chat.send_typing()
+	var typed := socket.sent.filter(func(frame: Dictionary) -> bool: return frame.get("type") == "chat.typing")
+	check("session chat types on its admission channel",
+		typed.size() == 1 and typed[0]["payload"] == {"channelId": "session-chat", "isTyping": true})
+
+	var by_id: RefCounted = SessionChat.new(Chat.new(next_id), "other-session")
+	check("a channel id works as the admission", by_id.channel_id() == "other-session")
+
+	session_chat.dispose()
+	session_chat.dispose()
+	check("dispose stops marking the channel open", chat.active_channel_id() == "" and session_chat.is_disposed())
+	socket.deliver({"type": "chat.message", "payload": {"id": "m-late", "channelId": "session-chat"}})
+	session.poll()
+	check("a disposed filter hands the game nothing", messages.size() == 1)
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -143,6 +200,25 @@ func _run() -> void:
 	check("chat.message is surfaced, other events are not", received.size() == 1 and received[0]["id"] == "m-9")
 	check("find tells an own echo apart",
 		chat.find("cm-2") == held and chat.find("someone-else") == null)
+
+	# chat.message.moderated: a later decision on a held message reaches only its author.
+	socket.deliver({"type": "chat.message.moderated", "payload": {"messageId": "m-cm-2", "channelId": "general",
+		"clientMessageId": "cm-2", "moderationState": "allowed"}})
+	socket.deliver({"type": "chat.message.moderated", "payload": {"messageId": "m-x", "channelId": "general",
+		"clientMessageId": "cm-3", "moderationState": "allowed"}})
+	socket.deliver({"type": "chat.message.moderated", "payload": {"messageId": "m-y", "channelId": "general",
+		"clientMessageId": "someone-else", "moderationState": "allowed"}})
+	session.poll()
+	check("a moderated allowed decision moves the held message to accepted, and says so",
+		held.state == Chat.OutgoingState.ACCEPTED and held.moderation_state == "allowed"
+		and changes.back() == "cm-2:ACCEPTED")
+	check("a moderated decision leaves a refused send refused",
+		refused.state == Chat.OutgoingState.REFUSED and refused.message_id == "")
+	socket.deliver({"type": "chat.message.moderated", "payload": {"messageId": "m-cm-2", "channelId": "general",
+		"moderationState": "blocked"}})
+	session.poll()
+	check("a moderated blocked decision, matched by message id, removes the message",
+		held.state == Chat.OutgoingState.REMOVED and held.moderation_state == "blocked")
 
 	var lost: RefCounted = chat.send("general", "lost")
 	socket.close()
@@ -201,6 +277,8 @@ func _run() -> void:
 	check("clearing a channel that is not open does nothing", marking.active_channel_id() == "other")
 	marking.clear_active_channel("other")
 	check("clearing the open channel forgets the mark", marking.active_channel_id() == "")
+
+	run_session_chat()
 
 	if failures.is_empty():
 		print("ok   GDScript chat")

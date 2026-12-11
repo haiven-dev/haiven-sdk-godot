@@ -88,7 +88,7 @@ func _run() -> void:
 	check("a replay is rejected", replay.get("error") == "unknown_or_consumed_state")
 	check("a replay cannot exchange twice", _requests.size() == 1)
 
-	for reason in [Handoff.END_EXPIRED, Handoff.END_REST_401, Handoff.END_WS_EXPIRED]:
+	for reason in [Handoff.END_EXPIRED, Handoff.END_REST_401, Handoff.END_WS_EXPIRED, Handoff.END_CREDENTIAL_REVOKED, Handoff.END_CREDENTIAL_REFUSED]:
 		tokens.write("rejected", NOW + 300_000)
 		_entropy = [_filled_bytes(20 + _opened.size()), _filled_bytes(40 + _opened.size())]
 		var opens_before := _opened.size()

@@ -4,6 +4,8 @@ extends SceneTree
 const ErrorCode := preload("res://addons/haiven/haiven_error_code.gd")
 const MessageType := preload("res://addons/haiven/haiven_message_type.gd")
 const WsErrorCode := preload("res://addons/haiven/haiven_ws_error_code.gd")
+const SdkErrorCode := preload("res://addons/haiven/haiven_sdk_error_code.gd")
+const Guidance := preload("res://addons/haiven/haiven_guidance.gd")
 
 var failures: Array[String] = []
 var checks := 0
@@ -34,6 +36,11 @@ func _run() -> void:
 	check("message recognition does not accept an unknown value", not MessageType.is_recognised(minted_later))
 	check("WebSocket recognition does not accept an unknown value", not WsErrorCode.is_recognised(minted_later))
 	check("recognition never changes an unknown value", minted_later == "minted_after_this_build")
+
+	check("SDK constant preserves its wire value", SdkErrorCode.STATE_MISMATCH == "state_mismatch")
+	check("SDK registered value is recognised", SdkErrorCode.is_recognised(SdkErrorCode.STATE_MISMATCH))
+	check("an unknown code gets the fallback guidance", Guidance.lookup_id("ws", minted_later) == Guidance.FALLBACK)
+	check("an SDK code has a guidance record", Guidance.RECORDS.has(Guidance.lookup_id("sdk", SdkErrorCode.STATE_MISMATCH)))
 
 	if failures.is_empty():
 		print("ok   GDScript open vocabularies")
