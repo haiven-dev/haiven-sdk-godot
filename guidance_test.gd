@@ -74,6 +74,7 @@ func _lookup() -> void:
 func _config() -> void:
 	var defaults := Config.new({"integration_id": "game-1"})
 	check("a minimal configuration is valid", defaults.is_valid() and defaults.guidance == null)
+	check("environment_id aliases integration_id", defaults.environment_id == "game-1" and defaults.integration_id == "game-1")
 	check("the environment defaults to sandbox", defaults.environment == "sandbox")
 	check("the redirect defaults to the Godot loopback", defaults.redirect_uri == "http://127.0.0.1:47620/haiven/callback")
 	check("a valid configuration has no log line", defaults.describe_error() == "")
@@ -81,6 +82,20 @@ func _config() -> void:
 	check("handoff options carry the sign-in URL", handoff["entry_url"] == "https://sbx.haiven.gg/connect/game")
 	check("handoff options carry the exchange URL", handoff["exchange_url"] == "https://sbx.haiven.gg/v0/auth/handoff/exchange")
 	check("handoff options carry the redirect", handoff["redirect_url"] == defaults.redirect_uri)
+
+	defaults.integration_id = "updated"
+	check("legacy property updates both handoff ids", defaults.environment_id == "updated"
+		and defaults.handoff_options()["integration_id"] == "updated")
+	defaults.environment_id = "new-name"
+	check("new property updates legacy id", defaults.integration_id == "new-name")
+
+	var legacy_options := defaults.handoff_options()
+	legacy_options["integration_id"] = "override"
+	var legacy_handoff := Handoff.new(legacy_options, TokenStore.new(), func(_url: String) -> int: return OK)
+	var legacy_start := legacy_handoff.begin_login()
+	check("legacy handoff option override begins", legacy_start.get("ok") == true
+		and String(legacy_start.get("authorization_url")).contains("integration_id=override"))
+	legacy_handoff.free()
 
 	var staging := Config.new({"environment": "staging", "integration_id": "game-1", "app_id": "app-1"})
 	check("staging derives its REST root", staging.rest_url == "https://haiven.gg/v0")
@@ -130,6 +145,12 @@ func _config() -> void:
 	var unvalidated := Config.parse_config('[haiven]\nenvironment="sandbox"\n')
 	check("parse_config leaves validation to construction", Config.new(unvalidated["config"]).error_code == SdkErrorCode.CONFIG_MISSING_INTEGRATION_ID)
 	check("parse_config refuses a non-string value", Config.parse_config("[haiven]\nintegration_id=7\n").get("error") == "config_value_not_string")
+	var aliased := Config.new({"environment_id": "from-alias"})
+	check("environment_id supplies the integration id", aliased.is_valid() and aliased.integration_id == "from-alias")
+	var matched := Config.new({"integration_id": "from-alias", "environment_id": "from-alias"})
+	check("matching id keys load", matched.is_valid() and matched.integration_id == "from-alias")
+	var disagreed := Config.new({"integration_id": "a", "environment_id": "b"})
+	check("disagreeing id keys are refused", disagreed.error_code == SdkErrorCode.CONFIG_MISSING_INTEGRATION_ID and disagreed.error_message == "environment_id and integration_id must match.")
 	# Malformed text is not exercised here: ConfigFile logs an engine ERROR for
 	# it, which the stage runner counts as a failure.
 	var missing := Config.load_file("user://no_such_haiven.cfg")

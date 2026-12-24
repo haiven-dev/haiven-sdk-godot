@@ -1,8 +1,10 @@
 {
-  "artifact_digest": "sha256:0b0266143a67d99bfa67f104ddffc86c318d8d7b1d76f95c84ea56367caa3b1d",
+  "artifact_digest": "sha256:0fdad8c83ccf1783070d529ef2c07ffeb2589591958964328d5aff881c659cff",
   "paths": [
     ".gitignore",
+    "CHANGELOG.md",
     "CONTRIBUTING.md",
+    "CONTRIBUTORS.md",
     "Haiven.Godot.csproj",
     "LICENSE",
     "README.md",
@@ -69,13 +71,13 @@
     "vocabulary_test.gd",
     "ws_api_test.gd"
   ],
-  "plan_id": "sha256:849e99d5f8459eabf4022bc12ad1aad9ad86040b189c269fce2be5ff4dfee2c6",
+  "plan_id": "sha256:4953994a15e14503e649372e380d9c69468c06d1dedc8b60e1488d9436a2f793",
   "reviewed_ref": "refs/remotes/origin/main",
-  "reviewed_sha": "f6575683c4fb93632ba08cb1c3ad717ccec291bc",
+  "reviewed_sha": "3fbd0f3d8e6f68cee3302379c17fd49e5b8c72bf",
   "schema_version": 1,
-  "source_sha": "f6575683c4fb93632ba08cb1c3ad717ccec291bc",
-  "source_tree_sha": "3e995849bfbb1ca4dbdb637496c8af257499521a",
-  "target_base_sha": "1792bf42f6557b428a4a8cf877da6bdb9c6b5c4a",
+  "source_sha": "3fbd0f3d8e6f68cee3302379c17fd49e5b8c72bf",
+  "source_tree_sha": "170b4dedb146b5536c68cd969d677571c2dc2d1e",
+  "target_base_sha": "92d24b87da96d3fa8be48f472ad765cdc0c1b231",
   "target_repository": "haiven-dev/haiven-sdk-godot",
   "version_policy_sha": null
 }

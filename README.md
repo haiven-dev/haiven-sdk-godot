@@ -7,8 +7,8 @@ is source; the .NET assemblies and the desktop players are binaries.
 
 ### GDScript
 
-Download `haiven-godot-addon-0.1.0-preview.2-source.zip`, the GDScript source, from the
-[Godot SDK release](https://github.com/haiven-dev/haiven-sdk-godot/releases/tag/v0.1.0-preview.2).
+Download `haiven-godot-addon-0.1.0-preview.3-source.zip`, the GDScript source, from the
+[Godot SDK release](https://github.com/haiven-dev/haiven-sdk-godot/releases/tag/v0.1.0-preview.3).
 Extract `addons/haiven` into your project's root and open the project in
 Godot to import it. The release includes `SHA256SUMS`.
 
@@ -16,7 +16,7 @@ To install from source, clone the same tag and copy its `addons/haiven`
 directory into your project.
 
 ```sh
-git clone --depth 1 --branch v0.1.0-preview.2 https://github.com/haiven-dev/haiven-sdk-godot.git
+git clone --depth 1 --branch v0.1.0-preview.3 https://github.com/haiven-dev/haiven-sdk-godot.git
 ```
 
 ### Godot .NET
@@ -24,16 +24,16 @@ git clone --depth 1 --branch v0.1.0-preview.2 https://github.com/haiven-dev/haiv
 #### Install the binary
 
 In Godot 4.5.1 .NET with a .NET 8 project, download the compiled assemblies,
-`haiven-godot-dotnet-0.1.0-preview.2.tar.gz`, and their checksum file,
+`haiven-godot-dotnet-0.1.0-preview.3.tar.gz`, and their checksum file,
 `SHA256SUMS.binaries`, from that release. Verify it, put `Haiven.Godot.dll` and
 `Haiven.Sdk.Core.dll` in `lib/haiven/`, and add the references to your
 `.csproj`.
 
 ```sh
-curl -fsSLO https://github.com/haiven-dev/haiven-sdk-godot/releases/download/v0.1.0-preview.2/haiven-godot-dotnet-0.1.0-preview.2.tar.gz
-curl -fsSLO https://github.com/haiven-dev/haiven-sdk-godot/releases/download/v0.1.0-preview.2/SHA256SUMS.binaries
+curl -fsSLO https://github.com/haiven-dev/haiven-sdk-godot/releases/download/v0.1.0-preview.3/haiven-godot-dotnet-0.1.0-preview.3.tar.gz
+curl -fsSLO https://github.com/haiven-dev/haiven-sdk-godot/releases/download/v0.1.0-preview.3/SHA256SUMS.binaries
 sha256sum --ignore-missing -c SHA256SUMS.binaries
-tar -xzf haiven-godot-dotnet-0.1.0-preview.2.tar.gz
+tar -xzf haiven-godot-dotnet-0.1.0-preview.3.tar.gz
 mkdir -p lib/haiven
 cp haiven-godot-dotnet-portable/*.dll lib/haiven/
 ```
@@ -54,10 +54,20 @@ To build the .NET assemblies from source, clone both SDKs side by side and
 build the Godot project.
 
 ```sh
-git clone --depth 1 --branch v0.1.0-preview.2 https://github.com/haiven-dev/haiven-sdk-godot.git
-git clone --depth 1 --branch v0.1.0-preview.2 https://github.com/haiven-dev/haiven-sdk-dotnet.git
+git clone --depth 1 --branch v0.1.0-preview.3 https://github.com/haiven-dev/haiven-sdk-godot.git
+git clone --depth 1 --branch v0.1.0-preview.3 https://github.com/haiven-dev/haiven-sdk-dotnet.git
 dotnet build ./haiven-sdk-godot/Haiven.Godot.csproj
 ```
+
+<!-- generated:handcoding -->
+
+## Hand-code Haiven features
+
+**Godot (GDScript):** [Set up and sign in](https://docs.haiven.gg/engines/godot) · [Chat](https://docs.haiven.gg/engines/godot/chat) · [Message of the Day](https://docs.haiven.gg/engines/godot/motd) · [Entitlements](https://docs.haiven.gg/engines/godot/entitlements) · [Realtime and sessions](https://docs.haiven.gg/engines/godot/realtime) · [Analytics and telemetry](https://docs.haiven.gg/engines/godot/analytics) · [Account linking and credentials](https://docs.haiven.gg/engines/godot/identity) · [Rewards](https://docs.haiven.gg/engines/godot/rewards) · [Player access](https://docs.haiven.gg/engines/godot/player-access)
+
+**Godot (.NET):** [Set up and sign in](https://docs.haiven.gg/engines/godot#dotnet-sign-in) · [Chat](https://docs.haiven.gg/engines/godot/dotnet-features#chat) · [Message of the Day](https://docs.haiven.gg/engines/godot/dotnet-features#motd) · [Entitlements](https://docs.haiven.gg/engines/godot/dotnet-features#entitlements) · [Realtime and sessions](https://docs.haiven.gg/engines/dotnet/realtime) · [Analytics and telemetry](https://docs.haiven.gg/engines/dotnet/analytics) · [Account linking and credentials](https://docs.haiven.gg/engines/dotnet/identity) · [Rewards](https://docs.haiven.gg/engines/dotnet/rewards) · [Player access](https://docs.haiven.gg/engines/dotnet/player-access)
+
+<!-- /generated:handcoding -->
 
 ## Quickstart
 

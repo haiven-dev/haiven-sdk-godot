@@ -58,6 +58,11 @@ func _run() -> void:
 	await _dispose_during_retry_delay()
 	await _invalid_configuration()
 	await _default_scheduler()
+	await _consent_modes()
+	await _consent_lowering()
+	await _anonymous_api_per_batch()
+	await _essential_without_anonymous_api()
+	await _essential_stays_anonymous_after_raise()
 	await process_frame
 	_report()
 
@@ -73,7 +78,7 @@ func _batch_and_snapshot() -> void:
 		api,
 		{"integrationId": "game-1", "environment": "test", "platform": "godot",
 			"sdk": {"name": "godot", "version": "0.0.0"}},
-		{"batch_size": 2, "max_buffered_events": 4, "max_retries": 2,
+		{"consent": "extended", "batch_size": 2, "max_buffered_events": 4, "max_retries": 2,
 			"flush_interval_seconds": 0.0},
 		"analytics-session-1",
 		next_id,
@@ -130,7 +135,7 @@ func _retry_and_drop() -> void:
 	var analytics := Analytics.new(
 		api,
 		{"integrationId": "game-1", "platform": "godot"},
-		{"batch_size": 1, "max_buffered_events": 2, "max_retries": 2,
+		{"consent": "extended", "batch_size": 1, "max_buffered_events": 2, "max_retries": 2,
 			"flush_interval_seconds": 0.0, "initial_retry_delay_seconds": 1.0,
 			"max_retry_delay_seconds": 10.0},
 		"analytics-session-2",
@@ -186,7 +191,7 @@ func _batch_partition() -> void:
 	var analytics := Analytics.new(
 		api,
 		{"integrationId": "game-1", "platform": "godot"},
-		{"batch_size": 2, "max_buffered_events": 4, "flush_interval_seconds": 0.0},
+		{"consent": "extended", "batch_size": 2, "max_buffered_events": 4, "flush_interval_seconds": 0.0},
 		"analytics-session-3",
 		next_id,
 		func() -> String: return "2026-10-14T00:00:02Z",
@@ -216,7 +221,7 @@ func _queue_bound_and_dispose() -> void:
 	var analytics := Analytics.new(
 		api,
 		{"integrationId": "game-1", "platform": "godot"},
-		{"batch_size": 2, "max_buffered_events": 2, "flush_interval_seconds": 0.0},
+		{"consent": "extended", "batch_size": 2, "max_buffered_events": 2, "flush_interval_seconds": 0.0},
 		"analytics-session-4",
 		next_id,
 		func() -> String: return "2026-10-14T00:00:03Z",
@@ -254,7 +259,7 @@ func _dispose_inflight() -> void:
 	var analytics := Analytics.new(
 		api,
 		{"integrationId": "game-1", "platform": "godot"},
-		{"batch_size": 1, "max_buffered_events": 1, "flush_interval_seconds": 0.0},
+		{"consent": "extended", "batch_size": 1, "max_buffered_events": 1, "flush_interval_seconds": 0.0},
 		"analytics-session-5",
 		next_id,
 		func() -> String: return "2026-10-14T00:00:04Z",
@@ -289,7 +294,7 @@ func _dispose_during_retry_delay() -> void:
 	var analytics := Analytics.new(
 		api,
 		{"integrationId": "game-1", "platform": "godot"},
-		{"batch_size": 1, "max_buffered_events": 1, "flush_interval_seconds": 0.0},
+		{"consent": "extended", "batch_size": 1, "max_buffered_events": 1, "flush_interval_seconds": 0.0},
 		"analytics-session-delay-dispose",
 		next_id,
 		func() -> String: return "2026-10-14T00:00:04Z",
@@ -322,7 +327,7 @@ func _invalid_configuration() -> void:
 	var analytics := Analytics.new(
 		api,
 		{"integrationId": "game-1", "platform": "godot"},
-		{"batch_size": 0},
+		{"consent": "extended", "batch_size": 0},
 		"analytics-session-invalid",
 		next_id,
 		Callable(),
@@ -351,7 +356,7 @@ func _default_scheduler() -> void:
 	var analytics := Analytics.new(
 		api,
 		{"integrationId": "game-1", "platform": "godot"},
-		{"batch_size": 1, "max_buffered_events": 1, "flush_interval_seconds": 0.0},
+		{"consent": "extended", "batch_size": 1, "max_buffered_events": 1, "flush_interval_seconds": 0.0},
 		"analytics-session-default",
 		next_id,
 		func() -> String: return "2026-10-14T00:00:05Z",
@@ -361,6 +366,216 @@ func _default_scheduler() -> void:
 	await analytics.flush()
 	check("the public default scheduler drains on a later engine frame",
 		transport.sent.size() == 1 and analytics.buffered_event_count() == 0)
+	analytics = null
+
+
+func _consent_modes() -> void:
+	var transport := FakeTransport.new()
+	var api := RestApi.new(transport.request)
+	var pumps: Array[Callable] = []
+	var disabled := Analytics.new(
+		api,
+		{"integrationId": "game-1", "platform": "godot"},
+		{"flush_interval_seconds": 0.0},
+		"analytics-session-disabled",
+		next_id,
+		func() -> String: return "2026-10-14T00:00:06Z",
+		Callable(),
+		func(operation: Callable) -> void: pumps.append(operation),
+		func(callback: Callable) -> void: callback.call(),
+	)
+	check("analytics consent defaults to disabled", disabled.consent() == Analytics.CONSENT_DISABLED)
+	check("disabled analytics refuses even an essential event",
+		not disabled.enqueue("game.launch") and not disabled.enqueue("session.start"))
+	check("disabled analytics queues and schedules nothing",
+		disabled.buffered_event_count() == 0 and disabled.dropped_event_count() == 0 and pumps.is_empty())
+	disabled.set_consent(Analytics.CONSENT_EXTENDED)
+	disabled.set_consent("everything")
+	check("an unrecognised consent value is treated as disabled",
+		disabled.consent() == Analytics.CONSENT_DISABLED)
+	disabled = null
+
+	var essential := Analytics.new(
+		api,
+		{"integrationId": "game-1", "platform": "godot"},
+		{"consent": Analytics.CONSENT_ESSENTIAL, "flush_interval_seconds": 0.0, "anonymous_api": api},
+		"analytics-session-essential",
+		next_id,
+		func() -> String: return "2026-10-14T00:00:06Z",
+		Callable(),
+		func(operation: Callable) -> void: pumps.append(operation),
+		func(callback: Callable) -> void: callback.call(),
+	)
+	check("essential analytics accepts game.launch and sdk.health",
+		essential.enqueue("game.launch") and essential.enqueue("sdk.health", {"status": "ok"}))
+	for type: String in ["session.start", "session.end", "playtime", "sdk.error",
+			"chat.message.sent", "reward.claimed"]:
+		check("essential analytics drops %s" % type, not essential.enqueue(type))
+	transport.responses.append({"accepted": 2})
+	await pumps.pop_front().call()
+	var events: Array = transport.sent[0]["body"]["events"]
+	check("essential analytics sends only game.launch and sdk.health",
+		events.map(func(value: Dictionary) -> String: return value["type"]) == ["game.launch", "sdk.health"])
+	check("essential analytics sends no analytics session id",
+		events.all(func(value: Dictionary) -> bool: return not value.has("analyticsSessionId")))
+	essential = null
+
+
+func _consent_lowering() -> void:
+	var transport := FakeTransport.new()
+	var api := RestApi.new(transport.request)
+	var pumps: Array[Callable] = []
+	var delays: Array[Callable] = []
+	var diagnostics: Array[Dictionary] = []
+	var analytics := Analytics.new(
+		api,
+		{"integrationId": "game-1", "platform": "godot"},
+		{"consent": Analytics.CONSENT_EXTENDED, "batch_size": 1, "max_buffered_events": 4,
+			"max_retries": 3, "flush_interval_seconds": 0.0, "anonymous_api": api},
+		"analytics-session-lowering",
+		next_id,
+		func() -> String: return "2026-10-14T00:00:07Z",
+		func(_seconds: float) -> void: pass,
+		func(operation: Callable) -> void: pumps.append(operation),
+		func(callback: Callable) -> void: callback.call(),
+	)
+	analytics.diagnostic.connect(func(value: Dictionary) -> void: diagnostics.append(value))
+	var holder: Array[RefCounted] = [analytics]
+	analytics.enqueue("session.start")
+	analytics.enqueue("game.launch")
+	analytics.enqueue("playtime", {"seconds": 5})
+	analytics.enqueue("sdk.health", {"status": "ok"})
+	# The first send fails; lowering consent during it drops the in-flight batch
+	# instead of retrying it, and purges the queued extended event.
+	transport.before_reply = func() -> void: holder[0].set_consent(Analytics.CONSENT_ESSENTIAL)
+	transport.responses.append_array([RestError.new(503), {"accepted": 1}, {"accepted": 1}])
+	await pumps.pop_front().call()
+	check("lowering consent never retries a batch taken under the old mode",
+		transport.sent.size() == 3 and analytics.retry_count() == 0)
+	check("lowering to essential sends only the queued essential events, anonymously",
+		transport.sent.slice(1).map(func(value: Dictionary) -> String:
+			return value["body"]["events"][0]["type"]) == ["game.launch", "sdk.health"]
+		and transport.sent.slice(1).all(func(value: Dictionary) -> bool:
+			return not value["body"]["events"][0].has("analyticsSessionId")))
+	check("lowering consent counts deleted events as dropped",
+		analytics.dropped_event_count() == 2 and analytics.buffered_event_count() == 0)
+	check("lowering consent reports the deleted events",
+		diagnostics.filter(func(value: Dictionary) -> bool:
+			return value["reason"] == "telemetry consent withdrawn").size() == 2)
+
+	analytics.set_consent(Analytics.CONSENT_EXTENDED)
+	analytics.enqueue("session.end")
+	analytics.enqueue("sdk.health", {"status": "ok"})
+	analytics.set_consent(Analytics.CONSENT_DISABLED)
+	check("revoking consent deletes every unsent event at once",
+		analytics.buffered_event_count() == 0 and analytics.dropped_event_count() == 4)
+	check("revoked analytics refuses new events", not analytics.enqueue("game.launch"))
+	for pump in pumps:
+		await pump.call()
+	check("revoked analytics sends nothing more", transport.sent.size() == 3)
+	holder.clear()
+	analytics = null
+
+
+func _anonymous_api_per_batch() -> void:
+	var signed_in := FakeTransport.new()
+	var anonymous := FakeTransport.new()
+	var pumps: Array[Callable] = []
+	var holder: Array[RefCounted] = []
+	var analytics := Analytics.new(
+		RestApi.new(signed_in.request),
+		{"integrationId": "game-1", "platform": "godot"},
+		{"consent": Analytics.CONSENT_ESSENTIAL, "flush_interval_seconds": 0.0, "max_retries": 3,
+			"anonymous_api": RestApi.new(anonymous.request)},
+		"analytics-session-anonymous",
+		next_id,
+		func() -> String: return "2026-10-14T00:00:08Z",
+		# Raising the mode while a batch taken under Essential waits to retry.
+		func(_seconds: float) -> void: holder[0].set_consent(Analytics.CONSENT_EXTENDED),
+		func(operation: Callable) -> void: pumps.append(operation),
+		func(callback: Callable) -> void: callback.call(),
+	)
+	holder.append(analytics)
+	analytics.enqueue("game.launch")
+	anonymous.responses.append_array([RestError.new(503), {"accepted": 1}])
+	await pumps.pop_front().call()
+	check("an essential batch goes through the anonymous api",
+		anonymous.sent.size() == 2 and signed_in.sent.is_empty())
+	check("an essential batch keeps the anonymous api when retried after the mode is raised",
+		analytics.consent() == Analytics.CONSENT_EXTENDED and analytics.retry_count() == 1
+		and analytics.dropped_event_count() == 0)
+
+	analytics.enqueue("session.start")
+	signed_in.responses.append({"accepted": 1})
+	await pumps.pop_front().call()
+	check("an extended batch goes through the signed-in api",
+		signed_in.sent.size() == 1 and anonymous.sent.size() == 2
+		and signed_in.sent[0]["body"]["events"][0]["type"] == "session.start")
+	holder.clear()
+	analytics = null
+
+
+func _essential_without_anonymous_api() -> void:
+	var transport := FakeTransport.new()
+	var pumps: Array[Callable] = []
+	var analytics := Analytics.new(
+		RestApi.new(transport.request),
+		{"integrationId": "game-1", "platform": "godot"},
+		{"consent": Analytics.CONSENT_ESSENTIAL, "flush_interval_seconds": 0.0},
+		"analytics-session-no-anonymous",
+		next_id,
+		func() -> String: return "2026-10-14T00:00:09Z",
+		Callable(),
+		func(operation: Callable) -> void: pumps.append(operation),
+		func(callback: Callable) -> void: callback.call(),
+	)
+	check("essential without an anonymous api refuses game.launch and sdk.health",
+		not analytics.enqueue("game.launch") and not analytics.enqueue("sdk.health", {"status": "ok"}))
+	check("essential without an anonymous api queues and sends nothing",
+		analytics.consent() == Analytics.CONSENT_ESSENTIAL and analytics.buffered_event_count() == 0
+		and pumps.is_empty() and transport.sent.is_empty())
+
+	analytics.set_consent(Analytics.CONSENT_EXTENDED)
+	analytics.enqueue("game.launch")
+	analytics.enqueue("session.start")
+	analytics.set_consent(Analytics.CONSENT_ESSENTIAL)
+	check("lowering to essential without an anonymous api deletes every unsent event",
+		analytics.buffered_event_count() == 0 and analytics.dropped_event_count() == 2)
+	for pump in pumps:
+		await pump.call()
+	check("lowering to essential without an anonymous api sends nothing", transport.sent.is_empty())
+	analytics = null
+
+
+func _essential_stays_anonymous_after_raise() -> void:
+	var signed_in := FakeTransport.new()
+	var anonymous := FakeTransport.new()
+	var pumps: Array[Callable] = []
+	var analytics := Analytics.new(
+		RestApi.new(signed_in.request),
+		{"integrationId": "game-1", "platform": "godot"},
+		{"consent": Analytics.CONSENT_ESSENTIAL, "flush_interval_seconds": 0.0,
+			"anonymous_api": RestApi.new(anonymous.request)},
+		"analytics-session-raise",
+		next_id,
+		func() -> String: return "2026-10-14T00:00:10Z",
+		Callable(),
+		func(operation: Callable) -> void: pumps.append(operation),
+		func(callback: Callable) -> void: callback.call(),
+	)
+	check("essential accepts a launch before the drain", analytics.enqueue("game.launch"))
+	analytics.set_consent(Analytics.CONSENT_EXTENDED)
+	check("extended accepts a session event beside the queued launch", analytics.enqueue("session.start"))
+	anonymous.responses.append({"accepted": 1})
+	signed_in.responses.append({"accepted": 1})
+	await pumps.pop_front().call()
+	check("a launch accepted under essential stays on the anonymous api after a raise",
+		anonymous.sent.size() == 1 and signed_in.sent.size() == 1
+		and anonymous.sent[0]["body"]["events"][0]["type"] == "game.launch"
+		and signed_in.sent[0]["body"]["events"][0]["type"] == "session.start")
+	check("the anonymous batch does not carry the delivery mark or a session id",
+		not anonymous.sent[0]["body"]["events"][0].has("_acceptedAnonymous")
+		and not anonymous.sent[0]["body"]["events"][0].has("analyticsSessionId"))
 	analytics = null
 
 

@@ -110,7 +110,10 @@ func _run() -> void:
 	]:
 		var refused: Variant = await PlayerAccess.game(RestApi.new(transport.request, Callable(), environment_id))
 		check("a game route refuses the environment id \"%s\" before sending" % environment_id,
-			refused is RestError and refused.status_code == 0 and transport.sent.size() == access_sent)
+			refused is RestError and refused.status_code == 0
+			and refused.code == "config_invalid_environment_id"
+			and refused.guidance.id == "config.environment-id-invalid"
+			and not refused.is_retryable() and transport.sent.size() == access_sent)
 	var statuses := {
 		"eligible": false,
 		"statuses": [
@@ -218,7 +221,7 @@ func _run() -> void:
 	var granted: RefCounted = await Rewards.grant(api, "user-1", "cape", "grant-1")
 	check("a server grant uses the grant operation and payload",
 		granted.succeeded()
-		and transport.sent[-1]["path"] == "/integrations/rewards/claims"
+		and transport.sent[-1]["path"] == "/environments/rewards/claims"
 		and transport.sent[-1]["body"] == {
 			"claimId": "grant-1", "rewardRef": "cape", "userId": "user-1"})
 
@@ -226,7 +229,7 @@ func _run() -> void:
 	var confirmed: RefCounted = await Rewards.confirm(api, "claim/1")
 	check("a server confirmation delegates the claim id",
 		confirmed.succeeded()
-		and transport.sent[-1]["path"] == "/integrations/rewards/claims/claim%2F1/confirm")
+		and transport.sent[-1]["path"] == "/environments/rewards/claims/claim%2F1/confirm")
 
 	var formatted := Rewards.format_uuid_v7(
 		0x0192f3a4b5c6,
